@@ -14,7 +14,15 @@ This README is the landing page and the **specification of the interface** (mast
 own README with everything that is specific to the family: the instances of the device, their settings and the status of
 the implementation.
 
-> **Status: design.** No implementation exists yet, the interface below is a proposal. Stories and branches follow.
+> **Status (STM32H5, branch `Dev/STM32H5`): implemented for the modes that need no sampling tuning.**
+> Host layer (power, clock, bus width, raw command), card layer (SD / eMMC identification) and block
+> read / write / erase through the internal DMA (single buffer mode, not the chained linked list
+> mode) are implemented for the default and high speed modes. SDR50 / SDR104 / DDR50 / HS200 need the
+> delay block (Dlyb module, not implemented yet, see "Dependencies" below) and are rejected by
+> `Sdmmc_Set_SpeedMode` with `SDMMC_REQUEST_ERROR`; `Sdmmc_Set_Tuning` always returns the same error.
+> STM32H503 has no SDMMC controller at all: every function checks the peripheral (`defined(SDMMC1)`)
+> and only returns `SDMMC_REQUEST_ERROR` there. Unit tests run on all 12 STM32H5
+> lines; integration tests compile for STM32H503 / STM32H563 but were not run on hardware.
 
 ---
 
@@ -86,13 +94,13 @@ master.
 
 | Family | Branch | Controller | Status |
 |---|---|---|---|
-| STM32H5 | `Dev/STM32H5` | `SDMMC1`, `SDMMC2` (not on STM32H503; `SDMMC2` on H563 / H573 / H5E / H5F), SD 6.0 / SDIO 4.0 / eMMC 5.1, 1 / 4 / 8-bit, internal DMA (IDMA) with a linked list, delay block (`DLYBSD`) | planned (first) |
+| STM32H5 | `Dev/STM32H5` | `SDMMC1`, `SDMMC2` (not on STM32H503; `SDMMC2` on H563 / H573 / H5E / H5F), SD 6.0 / SDIO 4.0 / eMMC 5.1, 1 / 4 / 8-bit, internal DMA (IDMA) with a linked list, delay block (`DLYBSD`) | implemented (default / high speed, tuning pending) |
 | STM32U5 | `Dev/STM32U5` | `SDMMC1`, `SDMMC2`, IDMA with a linked list, delay block | planned |
 | STM32H7 | `Dev/STM32H7` | `SDMMC1`, `SDMMC2`, IDMA (single / double buffer), delay block | planned |
 | STM32F7 | `Dev/STM32F7` | `SDMMC1`, `SDMMC2` on some lines, data FIFO, system DMA | planned |
 | STM32L4 | `Dev/STM32L4` | `SDMMC1` on the lines that have it | planned |
 | STM32F4 | `Dev/STM32F4` | `SDIO` (a different, older controller: 1 / 4-bit, system DMA) | planned |
-| STM32G4 | `Dev/STM32G4` | none (the module is a stub) | planned |
+| STM32G4 | `Dev/STM32G4` | none (every function checks the peripheral and returns `SDMMC_REQUEST_ERROR`) | planned |
 | STM32U3 | `Dev/STM32U3` | device dependent | planned |
 
 A function without a meaning in a family stays in the interface, returns `SDMMC_REQUEST_ERROR` and suppresses the unused
@@ -267,8 +275,10 @@ The module follows the common rules of the MCAL layer, so that it behaves like t
   configuration structure, the same request and the same callbacks (error, half transfer, transfer complete).
 - **Flags and states are enums of the module** (`sdmmc_FunctionState_t`, `sdmmc_FlagState_t`), the limits and the constants are
   named, there are no magic numbers in the interface.
-- **Unsupported functions stay.** A function without a meaning in a family keeps its signature, suppresses the unused
-  parameters and returns `SDMMC_REQUEST_ERROR`.
+- **Module types.** The members of the public structures and the parameters use types of the module (`sdmmc_CommandIndex_t`, `sdmmc_CommandArgument_t`, `sdmmc_ResponseWord_t`, `sdmmc_RelativeAddr_t`, ...),
+  not `uint8_t` / `uint32_t`; the enumerations and structures are written one item per line, aligned.
+- **Every function stays in the interface.** A function without a meaning in a family, or on a device without the
+  peripheral, keeps its signature, suppresses the unused parameters and returns `SDMMC_REQUEST_ERROR`.
 - **Documentation.** Every function and type has a Doxygen description, the main header has the `\defgroup`.
 
 ---
