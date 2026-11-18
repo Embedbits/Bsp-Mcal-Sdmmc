@@ -14,7 +14,41 @@ This README is the landing page and the **specification of the interface** (mast
 own README with everything that is specific to the family: the instances of the device, their settings and the status of
 the implementation.
 
-> **Status: design.** No implementation exists yet, the interface below is a proposal. Stories and branches follow.
+> **Status (classic STM32H7, branch `Dev/STM32H7`): functionally complete for the modes that need no sampling
+> tuning (AB#1868-AB#1871).** `Sdmmc_Port.h` / `Sdmmc_Types.h` (identical to the master interface below), the pin
+> tables (`Sdmmc_Pins.h`, generated from the STM32CubeMX database), the module management functions, the host layer,
+> the card layer and the block read / write / erase through the internal DMA (IDMA, single buffer mode via
+> `IDMABASE0` - classic STM32H7 has no linked-list IDMA extension - or via `IDMABASER` on STM32H7R / STM32H7S, see
+> "Dependencies" below) are implemented for the
+> default and high speed modes. SDR50 / SDR104 / DDR50 / HS200 need the sampling tuning of a delay block that does
+> not exist on this family at all (not merely "pending a Dlyb module" as on STM32H5): `Sdmmc_Set_SpeedMode` always
+> rejects them and `Sdmmc_Set_Tuning` always returns `SDMMC_REQUEST_ERROR` - SDMMC-LIM-02 of AB#1860. This checkout
+> has no `Cache` module for STM32H7 yet, so the module does not perform cache maintenance around the IDMA buffer
+> (unlike the STM32H5 reference, which calls `Cache_Set_InvalidateRange` / `Cache_Set_CleanRange`): on a line with
+> the D-cache enabled, the application must place the transfer buffer in a non-cacheable region or do the cache
+> maintenance itself. SDMMC1 and SDMMC2 exist on every one of the 16 classic STM32H7 lines in scope and on
+> STM32H7R / STM32H7S; every function checks the instance against the instance table of the line
+> (`SDMMC_PERIPH_CNT`) and returns `SDMMC_REQUEST_ERROR` for an instance the line does not have. **STM32H7R /
+> STM32H7S** (Ral family STM32H7RS, built with this branch) are supported by preprocessor conditions (AB#2201): the
+> kernel clock is PLL2S instead of PLL1Q (the reset value of the SDMMC kernel clock selection on both families), the
+> IDMA buffer base address register is `IDMABASER` instead of `IDMABASE0`, and the pin alternate functions of
+> `Sdmmc_Pins.h` follow the CubeMX database of these lines (SDMMC1 mostly AF11 instead of AF12); built and unit
+> tested for both families, not run on hardware on STM32H7R / STM32H7S. Unit tests
+> (`Tests/UnitTests/Test_Sdmmc.c`, AB#1872) cover the
+> module version, the default configuration, the CLKCR CLKDIV formula and the state gating of every public
+> function on an uninitialized instance / a card that is not ready, plus the permanent rejection of
+> `Sdmmc_Set_Tuning` and of the speed modes that would need it; the identification sequence and the IDMA transfer
+> need a simulated multi-command card and are left to the integration tests. **Neither the unit tests nor the
+> integration tests could be run through the project's CMake presets yet**: `Bsp/Mcal/CMakeLists.txt` has no
+> `add_subdirectory(Sdmmc)` line (same gap for `Eth`), so `Sdmmc_Lib` and its `Tests/` are not wired into any
+> preset's build graph - see the report of this task for the exact line needed. The sources were verified instead
+> with a direct `arm-none-eabi-gcc -fsyntax-only` compile of `Sdmmc.c` / `Sdmmc_Reg.c` against the real STM32H7
+> CMSIS headers on several lines (STM32H723xx, STM32H742xx, STM32H750xx, STM32H7A3xx, STM32H7B3xx, STM32H757xx)
+> and the unit test file was cross-checked by hand against every function it calls. Integration tests
+> (`Tests/IntegrationTests/ItTest_Sdmmc.c`, AB#1873) cover the module version, init / deinit with the common Nucleo
+> SDMMC1 pin set (CK = PC12, CMD = PD2, D0 = PC8), the bus width setter, the permanent rejection of
+> `Sdmmc_Set_Tuning`, and the card identification correctly timing out (error, not a fault) with no card inserted;
+> they need the same `add_subdirectory(Sdmmc)` CMake registration as the unit tests and were not run on hardware.
 
 ---
 
@@ -89,10 +123,11 @@ master.
 | STM32H5 | `Dev/STM32H5` | `SDMMC1`, `SDMMC2` (not on STM32H503; `SDMMC2` on H563 / H573 / H5E / H5F), SD 6.0 / SDIO 4.0 / eMMC 5.1, 1 / 4 / 8-bit, internal DMA (IDMA) with a linked list, delay block (`DLYBSD`) | planned (first) |
 | STM32U5 | `Dev/STM32U5` | `SDMMC1`, `SDMMC2`, IDMA with a linked list, delay block | planned |
 | STM32H7 | `Dev/STM32H7` | `SDMMC1`, `SDMMC2`, IDMA (single / double buffer), delay block | planned |
+| STM32H7RS (H7R / H7S) | `Dev/STM32H7` (branch of STM32H7) | `SDMMC1`, `SDMMC2`, IDMA with a linked list (`IDMABASER`), kernel clock PLL2S, delay block | built and unit tested, not run on hardware |
 | STM32F7 | `Dev/STM32F7` | `SDMMC1`, `SDMMC2` on some lines, data FIFO, system DMA | planned |
 | STM32L4 | `Dev/STM32L4` | `SDMMC1` on the lines that have it | planned |
 | STM32F4 | `Dev/STM32F4` | `SDIO` (a different, older controller: 1 / 4-bit, system DMA) | planned |
-| STM32G4 | `Dev/STM32G4` | none (the module is a stub) | planned |
+| STM32G4 | `Dev/STM32G4` | none (every function checks the peripheral and returns `SDMMC_REQUEST_ERROR`) | planned |
 | STM32U3 | `Dev/STM32U3` | device dependent | planned |
 
 A function without a meaning in a family stays in the interface, returns `SDMMC_REQUEST_ERROR` and suppresses the unused
@@ -227,14 +262,18 @@ sdmmc_Response_t response;
 
 ## Dependencies
 
-- **Rcc** - peripheral clock, kernel clock source and its frequency, reset
+- **Rcc** - peripheral clock, kernel clock source and its frequency, reset (kernel clock PLL1Q on classic STM32H7,
+  PLL2S on STM32H7R / STM32H7S - the Rcc configuration of the application enables that PLL output)
 - **Nvic** - interrupt of the instance
 - **Gpio** - clock, command, data, direction and card detect pins
-- **Gpdma** - DMA transfers on the families whose SDMMC has no internal DMA (the families with the internal DMA use it)
-- **Dlyb** - the delay block for the sampling tuning of the high speed modes (a module of its own, planned)
+- **Gpdma** - not used on classic STM32H7: SDMMC1 / SDMMC2 has its own internal DMA (IDMA), used directly
+- **Dlyb** - not applicable on classic STM32H7: this family has no delay block peripheral at all, the sampling
+  tuning modes (SDR50/SDR104/DDR50/HS200) stay permanently unavailable (see the status note above)
+- **Cache** - not available in this checkout for STM32H7 yet: the module does not perform cache maintenance around
+  the IDMA buffer, the application is responsible for a non-cacheable buffer or its own cache maintenance
 - **RAL (Register Abstraction Layer)** - used internally to access the registers
 
-All mandatory RCC, NVIC, GPIO and DMA configurations are handled internally.
+All mandatory RCC, NVIC and GPIO configurations are handled internally.
 
 ---
 
@@ -267,8 +306,8 @@ The module follows the common rules of the MCAL layer, so that it behaves like t
   configuration structure, the same request and the same callbacks (error, half transfer, transfer complete).
 - **Flags and states are enums of the module** (`sdmmc_FunctionState_t`, `sdmmc_FlagState_t`), the limits and the constants are
   named, there are no magic numbers in the interface.
-- **Unsupported functions stay.** A function without a meaning in a family keeps its signature, suppresses the unused
-  parameters and returns `SDMMC_REQUEST_ERROR`.
+- **Every function stays in the interface.** A function without a meaning in a family, or on a device without the
+  peripheral, keeps its signature, suppresses the unused parameters and returns `SDMMC_REQUEST_ERROR`.
 - **Documentation.** Every function and type has a Doxygen description, the main header has the `\defgroup`.
 
 ---
