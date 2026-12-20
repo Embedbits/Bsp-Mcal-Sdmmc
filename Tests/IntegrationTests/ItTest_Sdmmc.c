@@ -94,17 +94,17 @@ static void ItSdmmc_Init_Clock( void )
 
     TEST_ASSERT_EQUAL( RCC_REQUEST_OK, Rcc_Get_DefaultConfig( &clockConfig ) );
 
-    clockConfig.Pll_Config[ IT_SDMMC_PLL ].Pll_Source   = RCC_PLL_SRC_HSI;
-    clockConfig.Pll_Config[ IT_SDMMC_PLL ].M_Divider    = IT_SDMMC_PLL_M;
-    clockConfig.Pll_Config[ IT_SDMMC_PLL ].N_Multiplier = IT_SDMMC_PLL_N;
-    clockConfig.Pll_Config[ IT_SDMMC_PLL ].P_Divider    = 0u;
-    clockConfig.Pll_Config[ IT_SDMMC_PLL ].R_Divider    = 0u;
+    clockConfig.PllConfig[ IT_SDMMC_PLL ].PllSource    = RCC_PLL_SRC_HSI;
+    clockConfig.PllConfig[ IT_SDMMC_PLL ].MDivider     = IT_SDMMC_PLL_M;
+    clockConfig.PllConfig[ IT_SDMMC_PLL ].NMultiplier  = IT_SDMMC_PLL_N;
+    clockConfig.PllConfig[ IT_SDMMC_PLL ].PDivider     = 0u;
+    clockConfig.PllConfig[ IT_SDMMC_PLL ].RDivider     = 0u;
 #if defined(STM32H7RS)
-    clockConfig.Pll_Config[ IT_SDMMC_PLL ].Q_Divider    = 0u;
-    clockConfig.Pll_Config[ IT_SDMMC_PLL ].S_Divider    = IT_SDMMC_PLL_S;
-    clockConfig.Pll_Config[ IT_SDMMC_PLL ].T_Divider    = 0u;
+    clockConfig.PllConfig[ IT_SDMMC_PLL ].QDivider     = 0u;
+    clockConfig.PllConfig[ IT_SDMMC_PLL ].SDivider     = IT_SDMMC_PLL_S;
+    clockConfig.PllConfig[ IT_SDMMC_PLL ].TDivider     = 0u;
 #else
-    clockConfig.Pll_Config[ IT_SDMMC_PLL ].Q_Divider    = IT_SDMMC_PLL_Q;
+    clockConfig.PllConfig[ IT_SDMMC_PLL ].QDivider     = IT_SDMMC_PLL_Q;
 #endif /* STM32H7RS */
 
     TEST_ASSERT_EQUAL( RCC_REQUEST_OK, Rcc_Init( &clockConfig ) );

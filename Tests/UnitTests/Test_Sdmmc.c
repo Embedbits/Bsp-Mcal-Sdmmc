@@ -886,7 +886,7 @@ void Ut_Sdmmc_Init_Success_UsesKernelClockOfFamily( void )
     Rcc_Set_PeriphActive_ExpectAndReturn( UT_SDMMC1_KERNEL_CLK_PERIPH, RCC_REQUEST_OK );
     Nvic_Set_PeriphIrq_Prio_IgnoreAndReturn( NVIC_REQUEST_OK );
     Gpio_Init_IgnoreAndReturn( GPIO_REQUEST_OK );
-    Rcc_Get_PeriphClk_ExpectAndReturn( UT_SDMMC1_KERNEL_CLK_PERIPH, NULL, RCC_REQUEST_OK );
+    Rcc_Get_PeriphClk_ExpectAndReturn( UT_SDMMC1_KERNEL_CLK_PERIPH, SDMMC_NULL_PTR, RCC_REQUEST_OK );
     Rcc_Get_PeriphClk_IgnoreArg_periphClk();
     Rcc_Get_PeriphClk_ReturnThruPtr_periphClk( &kernelClk );
 

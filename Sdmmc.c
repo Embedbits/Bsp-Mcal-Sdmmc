@@ -1256,6 +1256,7 @@ sdmmc_RequestState_t Sdmmc_Deinit( sdmmc_PeriphId_t periphId )
 void Sdmmc_Task( void )
 {
     /* No action required, see the function brief */
+    return;
 }
 
 
